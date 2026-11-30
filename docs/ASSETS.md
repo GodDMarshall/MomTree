@@ -147,7 +147,9 @@ no licensing. An optional baby-coo sample can be added at `/public/audio/coo.mp3
 (`npm run demo:video`), and its subtitles. Every frame is the site's own rendering. The narration
 is synthetic speech: it is generated locally by Kokoro (an open text-to-speech model, Apache 2.0
 licence; voice "af_heart") from `scripts/demo-narration.json`, so no voice actor or recording is
-involved. Beneath it is the story's generative score.
+involved. Beneath it is the story's generative score. The video is © Ojasphera, created by
+BuildwithMarshall: a copyright mark drifts slowly across the picture throughout, and the end card
+carries the credit and the notice.
 
 ## Fonts and libraries
 

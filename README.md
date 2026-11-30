@@ -231,6 +231,14 @@ treatments, the doctor's profile, facilities, patient stories, the knowledge cen
 start to confirmation, the launch checklist, and the site on a phone. The subtitles are also in
 [`docs/demo/website-demo.srt`](docs/demo/website-demo.srt), for players and video sites that show their own.
 
+The video is © Ojasphera and was created by BuildwithMarshall. A small "© 2026 Ojasphera" mark drifts slowly around
+the whole picture from the first second to the last: pale over dark scenes and in the site's violet over light pages,
+lighter where it passes over text, and out of sight for a moment wherever a subtitle would cover it. It spends the end
+card along the top, clear of the card's words. Once the closing line has been said, the end card shows "Created by
+BuildwithMarshall" above its notice, "© 2026 OJASPHERA · ALL RIGHTS RESERVED". `--copyright "<text>"` and
+`--creator "<name>"` change them, and `--no-copyright` and `--no-creator` leave them out. The credit and the notice are
+part of the end card's frames, so they change once the outro is recorded again (the script warns until then).
+
 It is produced by `scripts/record-demo.mjs` from a production build:
 
 ```bash
@@ -244,8 +252,9 @@ confirmation; nothing is sent anywhere), records each part, records the score, a
 page's clock is virtual, CSS animations are stepped one frame at a time, and the 3D story is drawn once per frame.
 The result is smooth on any machine. Without a GPU, WebGL runs in software and a full recording takes about an hour;
 `--preview 10` makes a quick draft. Other options: `--parts intro,story,site,mobile,outro`, `--no-audio`,
-`--no-voice`, `--out <file>`, `--work <folder>`, `--jobs <n>`, `--crf <n>`, and `--no-encode` to re-record one
-part before joining everything with `--encode-only` (see the top of the script).
+`--no-voice`, `--copyright <text>`, `--no-copyright`, `--creator <name>`, `--no-creator`, `--out <file>`,
+`--work <folder>`, `--jobs <n>`, `--crf <n>`, and `--no-encode` to re-record one part before joining everything with
+`--encode-only` (see the top of the script).
 
 The narration's words are in `scripts/demo-narration.json`. They are spoken before recording by
 `scripts/demo-voice.py` with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), an open text-to-speech model that

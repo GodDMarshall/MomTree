@@ -25,6 +25,13 @@
 //   --no-voice         no narration and no subtitles (the video of earlier versions)
 //   --no-encode        record, then stop (to re-record one part, then join everything with --encode-only)
 //   --voice-model <d>  the folder with Kokoro's model files (instead of DEMO_VOICE_MODEL)
+//   --copyright <text> the copyright mark that drifts slowly around the picture, from the first second to the last
+//                      (default "© 2026 Ojasphera"), and the end card's notice. The notice is part of the end card's
+//                      frames, so it changes when the outro is recorded again (the script warns while they differ).
+//   --no-copyright     no mark, and an end card without the notice (once the outro is recorded again)
+//   --creator <name>   who made the video, credited at the very end: "Created by <name>" appears once the closing line
+//                      has been said (default BuildwithMarshall). Like the notice, it changes when the outro is
+//                      recorded again.  --no-creator  no credit
 //
 // How it works. Frames are rendered on request, not recorded in real time, so the video is smooth on any machine,
 // including one without a GPU (WebGL then runs in software, slowly). The page's clock is virtual (Playwright's
@@ -82,6 +89,15 @@ function speak() {
   if (r.status !== 0) throw new Error("The narration could not be spoken (see above); --no-voice records the video without it.");
   return loadVoice();
 }
+
+// ------------------------------------------------------------------------------------------- copyright
+/** The copyright mark: it drifts slowly around the whole picture, beneath the subtitles, and the end card carries it
+ *  as a notice. Children recording parts are given the same text. The year is the video's first publication. */
+const COPYRIGHT = flag("no-copyright") ? "" : opt("copyright", "© 2026 Ojasphera");
+/** Who made the video, credited at the very end. */
+const CREATOR = flag("no-creator") ? "" : opt("creator", "BuildwithMarshall");
+const NOTICE_FILE = path.join(WORK, "outro.copyright.json"); // the notice and credit the end card was recorded with
+const escHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -514,13 +530,15 @@ async function partCard(browser, base, kind) {
   await showOver(page, cardHtml(id, intro));
   await page.evaluate(() => document.fonts.ready);
   const rec = new Recorder(page, cdp, path.join(WORK, kind));
-  // The card stays until its line has been said (the outro's line ends before its fade).
+  // The card stays until its line has been said (the outro's line ends before its fade). The creator's credit comes
+  // last, where the closing line's subtitle was, once it has gone, and the card holds it for a few seconds.
   const line = VOICE?.lines?.[kind];
   const sayAt = intro ? 1.0 : 0.6;
-  const dur = Math.max(intro ? 5.2 : 5.6, line ? sayAt + line.duration + (intro ? 0.8 : 1.6) : 0);
+  const creditAt = (line ? sayAt + line.duration : 3) + 0.5;
+  const dur = Math.max(intro ? 5.2 : 5.6, line ? sayAt + line.duration + (intro ? 0.8 : 1.6) : 0) + (!intro && CREATOR ? 3.5 : 0);
   const keys = intro
     ? { mark: [0.25, 1.2], name: [0.7, 1.7], desc: [1.0, 1.9], sub: [1.6, 2.6], note: [2.0, 2.9] }
-    : { mark: [0.2, 1.0], name: [0.45, 1.35], desc: [0.7, 1.5], sub: [1.0, 2.1], note: [1.5, 2.4] };
+    : { mark: [0.2, 1.0], name: [0.45, 1.35], desc: [0.7, 1.5], sub: [1.0, 2.1], note: [1.5, 2.4], copy: [1.8, 2.7], credit: [creditAt, creditAt + 1.0] };
   rec.fade = intro ? 1 : 0;
   for (let i = 0, n = Math.round(dur * FPS); i < n; i++) {
     const t = i / FPS;
@@ -552,6 +570,7 @@ async function partCard(browser, base, kind) {
     }
   }
   rec.saveCues();
+  if (!intro) fs.writeFileSync(NOTICE_FILE, JSON.stringify({ text: COPYRIGHT, creator: CREATOR }));
   await context.close();
   return rec.n;
 }
@@ -575,6 +594,16 @@ function cardHtml(id, intro) {
                <div data-a="note" style="opacity:0;margin-top:44px;font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:#c6bbd8">Every name and detail shown is a placeholder · the launch checklist lists each one</div>`
         }
       </div>
+      ${
+        !intro && CREATOR
+          ? `<div data-a="credit" style="opacity:0;position:absolute;left:0;right:0;bottom:122px;text-align:center;color:#f4eefb"><span style="font-family:var(--font-serif);font-style:italic;font-weight:300;font-size:34px;color:#d9cdee">Created by</span><span style="margin-left:12px;font-size:30px;font-weight:600;letter-spacing:.01em">${escHtml(CREATOR)}</span></div>`
+          : ""
+      }
+      ${
+        !intro && COPYRIGHT
+          ? `<div data-a="copy" style="opacity:0;position:absolute;left:0;right:0;bottom:46px;text-align:center;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#a99cbf">${escHtml(COPYRIGHT)} · All rights reserved</div>`
+          : ""
+      }
     </div>`;
 }
 
@@ -1173,6 +1202,110 @@ async function renderSubtitles(base, subs) {
   log(`subtitles: ${todo.length} set`);
 }
 
+/** The copyright mark's two looks, set in the site's own font. The encoder uses the first over dark pictures and the
+ *  second over light ones, and blends them where the picture changes. */
+const MARK_LOOKS = {
+  light: "color:rgba(214,206,232,.9);-webkit-text-stroke:.8px rgba(18,8,32,.55);text-shadow:0 1px 3px rgba(18,8,32,.4)",
+  dark: "color:rgba(74,45,145,.62);text-shadow:0 0 2px rgba(255,255,255,.5)",
+};
+const MARK_STYLE = 4; // part of the images' names: change it when the looks above or the setting below change
+const markFile = (look) => path.join(WORK, "copyright", `${createHash("sha1").update(`${MARK_STYLE}|${look}|${COPYRIGHT}`).digest("hex").slice(0, 16)}.png`);
+const markMissing = () => COPYRIGHT && Object.keys(MARK_LOOKS).some((look) => !fs.existsSync(markFile(look)));
+
+/** The copyright mark in each look, set by the browser at four times its size, so that it can be placed to a quarter
+ *  of a pixel as it drifts. */
+async function renderMark(base) {
+  if (!markMissing()) return;
+  fs.mkdirSync(path.join(WORK, "copyright"), { recursive: true });
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1900, height: 300 }, deviceScaleFactor: 4 });
+    await page.goto(`${base}/privacy`, { waitUntil: "networkidle", timeout: 120000 });
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("background", "transparent", "important");
+      document.body.style.setProperty("display", "none", "important");
+      const layer = document.createElement("div");
+      layer.id = "__marks";
+      layer.style.cssText = "position:fixed;left:0;top:0;z-index:2147483647";
+      document.documentElement.appendChild(layer);
+    });
+    for (const [look, css] of Object.entries(MARK_LOOKS)) {
+      await page.evaluate((html) => (document.getElementById("__marks").innerHTML = html), `<div id="__mark" style="display:inline-block;padding:14px 16px;white-space:nowrap;line-height:1;font-family:var(--font-sans);font-weight:600;font-size:24px;letter-spacing:.02em;${css}">${escHtml(COPYRIGHT)}</div>`);
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator("#__mark").screenshot({ path: markFile(look), omitBackground: true });
+    }
+  } finally {
+    await browser.close();
+  }
+  log("copyright mark set");
+}
+
+/** The box around an image's solid part (alpha above `min`): { x0, y0, x1, y1 }, or null if there is none. */
+async function solidBox(file, min = 128) {
+  const { data, info } = await sharp(file).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  let x0 = info.width;
+  let y0 = info.height;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (data[y * info.width + x] <= min) continue;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  }
+  return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
+
+/** The mark at every quarter-pixel offset, so that it glides rather than steps: shifted by whole pixels at four times
+ *  its size, then reduced. `image(i, j, a)` is the mark moved i/4 px right and j/4 px down, at opacity a; `words` is
+ *  where its words are in the image. */
+async function markVariants(file) {
+  const { width, height } = await sharp(file).metadata();
+  const w = Math.ceil(width / 4) + 1;
+  const h = Math.ceil(height / 4) + 1;
+  const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+  const images = [];
+  for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < 4; i++) {
+      const big = await sharp(file).extend({ left: i, top: j, right: w * 4 - width - i, bottom: h * 4 - height - j, background: clear }).png().toBuffer();
+      images.push(await sharp(big).resize(w, h, { kernel: "lanczos3" }).ensureAlpha().raw().toBuffer());
+    }
+  }
+  const image = (i, j, a = 1) => {
+    const src = images[j * 4 + i];
+    if (a >= 1) return src;
+    const out = Buffer.from(src);
+    for (let p = 3; p < out.length; p += 4) out[p] = Math.round(out[p] * a);
+    return out;
+  };
+  const b = await solidBox(file, 60);
+  const words = { x0: b.x0 / 4, y0: b.y0 / 4, x1: b.x1 / 4, y1: b.y1 / 4 };
+  return { w, h, image, words };
+}
+
+/** Where the mark is (its image's top left corner) at time t of a video `dur` seconds long. It glides at an even,
+ *  slow pace (about 28 px a second across and 20 up or down), turning gently, and its two crossings, of different
+ *  lengths, take it through every part of the picture. It keeps below the site's header and above the controls along
+ *  the bottom, so it never lingers on them. The course is counted back from the end, so it spends the end card along
+ *  the top, clear of the card's words and its notice (as long as the end card lasts under about 20 seconds). The two lengths and starting points were chosen against
+ *  this video's frames: of the courses that start clear of the title card's words, this one crosses about a third
+ *  less text than a plain sweep, and passes under subtitles for only a few seconds. After large changes to the site or
+ *  the narration, check where the mark falls. */
+function markAt(t, dur, w, h) {
+  const wave = (a) => Math.asin(0.99 * Math.sin(a)) / Math.asin(0.99); // back and forth at an even pace, eased turns
+  const x0 = 6; // the words 22 px from the left edge ...
+  const x1 = W - w - 6; // ... to 22 px from the right
+  const y0 = 90; // the words from y ≈ 104, below the site's header ...
+  const y1 = H - h - 82; // ... to y ≈ 985, above the bottom controls
+  return {
+    x: x0 + (x1 - x0) * (0.5 + 0.5 * wave((2 * Math.PI * (t - dur)) / 121 + 1.65)),
+    y: y0 + (y1 - y0) * (0.5 + 0.5 * wave((2 * Math.PI * (t - dur)) / 83 + 5.35)),
+  };
+}
+
 const srtTime = (t) => {
   const ms = Math.max(0, Math.round(t * 1000));
   const p = (n, w = 2) => String(n).padStart(w, "0");
@@ -1203,39 +1336,42 @@ function narrationTrack(lines, dur) {
 }
 
 async function encode() {
-  const seq = path.join(WORK, "all");
-  fs.rmSync(seq, { recursive: true, force: true });
-  fs.mkdirSync(seq, { recursive: true });
   const rate = FPS / PREVIEW;
-  // Frames are linked in order; a frame with a subtitle on it is written with the subtitle laid over it.
-  const subs = loadVoice() ? subtitleCues().filter((s) => fs.existsSync(subtitleFile(s))) : [];
-  if (VOICE && !subs.length) log("subtitles: none set (they are set when the parts are recorded)");
-  const jobs = [];
-  let n = 0;
-  let k = 0;
+  const frames = [];
   for (const part of ALL_PARTS) {
     const dir = path.join(WORK, part);
-    if (!fs.existsSync(dir)) continue;
-    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".jpg")).sort()) {
-      const src = path.join(dir, f);
-      const dst = path.join(seq, `${String(++n).padStart(6, "0")}.jpg`);
-      const t = (n - 1) / rate;
-      while (k < subs.length && subs[k].end <= t) k++;
-      const sub = subs[k] && subs[k].start <= t ? subs[k] : null;
-      if (sub) jobs.push(() => sharp(src).composite([{ input: subtitleFile(sub) }]).jpeg({ quality: 92 }).toFile(dst));
-      else fs.linkSync(src, dst);
-    }
+    if (fs.existsSync(dir)) frames.push(...fs.readdirSync(dir).filter((x) => x.endsWith(".jpg")).sort().map((f) => path.join(dir, f)));
   }
+  const n = frames.length;
   if (!n) throw new Error(`No frames in ${WORK}`);
-  for (let i = 0; i < jobs.length; i += 8) await Promise.all(jobs.slice(i, i + 8).map((j) => j()));
   const dur = n / rate;
+  const subs = loadVoice() ? subtitleCues().filter((s) => fs.existsSync(subtitleFile(s))) : [];
+  if (VOICE && !subs.length) log("subtitles: none set (they are set when the parts are recorded)");
+  if (markMissing()) await withSite(renderMark);
+  const looks = COPYRIGHT ? { light: await markVariants(markFile("light")), dark: await markVariants(markFile("dark")) } : null;
+  const mark = looks?.light ?? null; // its size and where its words are (the two looks match)
+  if (looks && (looks.dark.w !== mark.w || looks.dark.h !== mark.h)) throw new Error("The copyright mark's two looks differ in size");
+  // The end card's notice and credit were set when the outro was recorded.
+  const card = readJson(NOTICE_FILE) ?? {};
+  if (frameCount("outro") && ((card.text ?? "") !== COPYRIGHT || (card.creator ?? "") !== CREATOR)) {
+    const was = `${card.text ? `the notice "${card.text}"` : "no notice"} and ${card.creator ? `the credit "${card.creator}"` : "no credit"}`;
+    const flags = `${COPYRIGHT ? `--copyright "${COPYRIGHT}"` : "--no-copyright"} ${CREATOR ? `--creator "${CREATOR}"` : "--no-creator"}`;
+    warnOnce(`end card: it was recorded with ${was}; record the outro again (--parts outro ${flags}) so that it matches`);
+  }
+  // Where each subtitle's box is, so that the mark can slip out of sight before a box covers it, rather than be cut
+  // into pieces by it.
+  const boxes = new Map();
+  for (const s of subs) if (!boxes.has(subtitleFile(s))) boxes.set(subtitleFile(s), await solidBox(subtitleFile(s)));
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  // Written beside the video and moved over it only once it is complete, so a failed run leaves the old one.
+  const partial = OUT.replace(/(\.\w+)?$/, ".part$1");
 
   // Sound: the narration in front, the score beneath it, ducked while the voice speaks.
   const score = !flag("no-audio") && fs.existsSync(path.join(WORK, "score.webm")) ? path.join(WORK, "score.webm") : null;
   const lines = narrationTimeline();
   const voice = narrationTrack(lines, dur);
-  const args = ["-y", "-hide_banner", "-loglevel", "error", "-framerate", String(rate), "-i", path.join(seq, "%06d.jpg")];
+  // The picture comes in on a pipe, frame by frame, as plain RGB.
+  const args = ["-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`, "-framerate", String(rate), "-i", "pipe:0"];
   const fadeScore = `atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=1.2,afade=t=out:st=${Math.max(0, dur - 3).toFixed(3)}:d=3`;
   let graph = null;
   if (score && voice) {
@@ -1251,15 +1387,133 @@ async function encode() {
     graph = `[1:a]${fadeScore},loudnorm=I=-19:TP=-2:LRA=11,aresample=48000[a]`;
   }
   if (graph) args.push("-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "128k");
-  // A light temporal denoise takes out the story's film grain, which would otherwise cost most of the bitrate. Only
-  // over the story: on the pages it leaves faint trails behind scrolling text.
+  // The RGB frames become BT.709 video, which is what players expect of HD, so the colours stay the site's. A light
+  // temporal denoise then takes out the story's film grain, which would otherwise cost most of the bitrate. Only over
+  // the story: on the pages it leaves faint trails behind scrolling text.
   const before = ALL_PARTS.slice(0, ALL_PARTS.indexOf("story")).reduce((t, p) => t + (frameCount(p) * PREVIEW) / FPS, 0);
   const story = (frameCount("story") * PREVIEW) / FPS;
-  const denoise = story ? `hqdn3d=1.5:1.5:6:6:enable='between(t,${before.toFixed(3)},${(before + story).toFixed(3)})'` : "null";
-  args.push("-vf", denoise, "-c:v", "libx264", "-preset", "slow", "-crf", String(CRF), "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", String(FPS), "-movflags", "+faststart", "-t", dur.toFixed(3), OUT);
-  log(`encoding ${n} frames (${dur.toFixed(1)} s)${lines.length ? `, ${lines.length} lines of narration` : ""}`);
-  const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
-  if (r.status !== 0) throw new Error("ffmpeg failed");
+  const denoise = story ? `,hqdn3d=1.5:1.5:6:6:enable='between(t,${before.toFixed(3)},${(before + story).toFixed(3)})'` : "";
+  args.push("-vf", `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p${denoise}`);
+  args.push("-c:v", "libx264", "-preset", "slow", "-crf", String(CRF), "-pix_fmt", "yuv420p", "-profile:v", "high");
+  args.push("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv");
+  args.push("-r", String(FPS), "-movflags", "+faststart", "-t", dur.toFixed(3), partial);
+  log(`encoding ${n} frames (${dur.toFixed(1)} s)${lines.length ? `, ${lines.length} lines of narration` : ""}${mark ? `, with the mark "${COPYRIGHT}"` : ""}`);
+
+  // What lies beneath the mark in each frame (around its words, and 10 px beyond): how light it is, which sets its look
+  // (pale on dark pictures, violet on light ones), and how much text, as sharp steps in brightness: over text the mark
+  // lightens its touch, so the page stays readable. Both are eased over 0.8 s, so the mark changes gently.
+  const under = { light: new Float32Array(n), text: new Float32Array(n) };
+  if (mark) {
+    let next = 0;
+    const measure = async () => {
+      for (let i = next++; i < n; i = next++) {
+        const p = markAt(i / rate, dur, mark.w, mark.h);
+        const left = Math.max(0, Math.floor(p.x + mark.words.x0 - 10));
+        const top = Math.max(0, Math.floor(p.y + mark.words.y0 - 10));
+        const width = Math.min(W - left, Math.ceil(mark.words.x1 - mark.words.x0 + 20));
+        const height = Math.min(H - top, Math.ceil(mark.words.y1 - mark.words.y0 + 20));
+        const { data } = await sharp(frames[i]).extract({ left, top, width, height }).greyscale().raw().toBuffer({ resolveWithObject: true });
+        let sum = 0;
+        let steps = 0;
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const v = data[y * width + x];
+            sum += v;
+            if (x && Math.abs(v - data[y * width + x - 1]) > 48) steps++;
+          }
+        }
+        under.light[i] = sum / (width * height);
+        under.text[i] = steps / (width * height);
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, measure));
+    for (const key of ["light", "text"]) {
+      const v = under[key];
+      const r = Math.max(1, Math.round(0.4 * rate));
+      const sums = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) sums[i + 1] = sums[i] + v[i];
+      under[key] = v.map((_, i) => (sums[Math.min(n, i + r + 1)] - sums[Math.max(0, i - r)]) / (Math.min(n, i + r + 1) - Math.max(0, i - r)));
+    }
+  }
+
+  // Each frame with the copyright mark on it and, over the mark, its subtitle if it has one. The mark fades in with
+  // the first second and out with the last. Where its course takes it under a subtitle, it fades out in the half
+  // second before the box appears (or when it comes within 24 px of one) and back in after; the fading is eased, so it
+  // never blinks, and short pauses between subtitles count as covered. Frames are made in order, so `shown` carries.
+  let k = 0;
+  let shown = 1;
+  const frame = (i) => {
+    const t = i / rate;
+    while (k < subs.length && subs[k].end <= t) k++;
+    const sub = subs[k] && subs[k].start <= t ? subs[k] : null;
+    const layers = [];
+    const p = mark ? markAt(t, dur, mark.w, mark.h) : null;
+    if (mark) {
+      const words = { x0: p.x + mark.words.x0, y0: p.y + mark.words.y0, x1: p.x + mark.words.x1, y1: p.y + mark.words.y1 };
+      let hide = 0;
+      for (let j = Math.max(0, k - 1); j < Math.min(subs.length, k + 3); j++) {
+        const s = subs[j];
+        const b = boxes.get(subtitleFile(s));
+        if (!b) continue;
+        const end = subs[j + 1] && subs[j + 1].start - s.end < 0.6 ? subs[j + 1].start : s.end;
+        const time = Math.max(0, 1 - Math.max(s.start - t, t - end, 0) / 0.5);
+        if (!time) continue;
+        const gap = Math.hypot(Math.max(b.x0 - words.x1, words.x0 - b.x1, 0), Math.max(b.y0 - words.y1, words.y0 - b.y1, 0));
+        hide = Math.max(hide, time * (1 - Math.min(1, gap / 24)));
+      }
+      shown += Math.max(-1 / (0.3 * rate), Math.min(1 / (0.6 * rate), 1 - hide - shown));
+    }
+    const a = mark ? Math.min(smooth(0, 1, t), 1 - smooth(dur - 1, dur, t)) * shown * (1 - 0.65 * smooth(0.008, 0.035, under.text[i])) : 0;
+    if (a > 0.004) {
+      let x = Math.floor(p.x);
+      let y = Math.floor(p.y);
+      let fx = Math.round((p.x - x) * 4);
+      let fy = Math.round((p.y - y) * 4);
+      if (fx === 4) (x += 1), (fx = 0);
+      if (fy === 4) (y += 1), (fy = 0);
+      const dark = smooth(140, 200, under.light[i]); // how much of the violet look, over a light picture
+      for (const [look, share] of [["light", 1 - dark], ["dark", dark]]) {
+        if (a * share > 0.004) layers.push({ input: looks[look].image(fx, fy, a * share), raw: { width: mark.w, height: mark.h, channels: 4 }, left: x, top: y });
+      }
+    }
+    if (sub) layers.push({ input: subtitleFile(sub) });
+    const img = sharp(frames[i]);
+    return (layers.length ? img.composite(layers) : img).removeAlpha().raw().toBuffer();
+  };
+  const ff = spawn("ffmpeg", args, { stdio: ["pipe", "inherit", "inherit"] });
+  const finished = new Promise((resolve, reject) => {
+    ff.on("error", reject);
+    ff.on("exit", (code) => (code === 0 ? resolve() : reject(new Error("ffmpeg failed"))));
+  });
+  finished.catch(() => {}); // awaited below; this only keeps an early failure from being reported twice
+  ff.stdin.on("error", () => {}); // if ffmpeg stops early, its exit code says why
+  // A few frames are made ahead while ffmpeg encodes the last ones.
+  const AHEAD = 4;
+  const ahead = [];
+  const queue = (i) => {
+    const p = frame(i);
+    p.catch(() => {});
+    ahead.push(p);
+  };
+  try {
+    for (let i = 0; i < Math.min(AHEAD, n); i++) queue(i);
+    for (let i = 0; i < n; i++) {
+      const buf = await ahead.shift();
+      if (i + AHEAD < n) queue(i + AHEAD);
+      if (buf.length !== W * H * 3) throw new Error(`${frames[i]} is not ${W}×${H}`);
+      if (!ff.stdin.write(buf)) await Promise.race([new Promise((r) => ff.stdin.once("drain", r)), finished]);
+      if (ff.exitCode !== null || ff.signalCode !== null) throw new Error(`ffmpeg stopped at frame ${i + 1} of ${n}`);
+      if ((i + 1) % 1800 === 0) log(`encoding: ${i + 1} of ${n} frames`);
+    }
+    ff.stdin.end();
+    await finished;
+  } catch (e) {
+    ff.kill();
+    await finished.catch(() => {});
+    fs.rmSync(partial, { force: true });
+    throw e;
+  }
+  fs.renameSync(partial, OUT);
   log(`wrote ${path.relative(root, OUT)} (${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB)`);
   // The subtitles as a file too (for players and video sites that show their own).
   if (subs.length) {
@@ -1268,7 +1522,6 @@ async function encode() {
     log(`wrote ${path.relative(root, srt)}`);
   }
 }
-
 
 // --------------------------------------------------------------------------------- server and receiver
 async function freePort() {
@@ -1312,6 +1565,20 @@ async function startSite(webhook) {
   }
   child.kill();
   throw new Error("The site did not start. Run `npm run build` first.");
+}
+
+/** Run `fn(base)` against the site: the one given with --base, or a production server started for it. */
+async function withSite(fn) {
+  const given = opt("base", "");
+  if (given) return fn(given);
+  const receiver = await startReceiver();
+  const site = await startSite(receiver.url);
+  try {
+    return await fn(site.base);
+  } finally {
+    site.child.kill();
+    receiver.server.close();
+  }
 }
 
 // ------------------------------------------------------------------------------------------------- main
@@ -1363,7 +1630,7 @@ async function main() {
         const run = async () => {
           for (let g = queue.shift(); g; g = queue.shift()) {
             await new Promise((resolve, reject) => {
-              const c = spawn(process.execPath, [import.meta.filename, "--child", "--base", base, "--parts", g.join(","), "--work", WORK, "--fps", String(FPS), "--preview", String(PREVIEW), ...(VOICED ? [] : ["--no-voice"])], { stdio: "inherit" });
+              const c = spawn(process.execPath, [import.meta.filename, "--child", "--base", base, "--parts", g.join(","), "--work", WORK, "--fps", String(FPS), "--preview", String(PREVIEW), ...(VOICED ? [] : ["--no-voice"]), ...(COPYRIGHT ? ["--copyright", COPYRIGHT] : ["--no-copyright"]), ...(CREATOR ? ["--creator", CREATOR] : ["--no-creator"])], { stdio: "inherit" });
               children.add(c);
               c.on("exit", (code) => {
                 children.delete(c);
@@ -1390,6 +1657,7 @@ async function main() {
       await recordScore(base, (total || 240) + 10, intro);
     }
     if (VOICE) await renderSubtitles(base, subtitleCues());
+    await renderMark(base);
     if (flag("no-encode")) return;
     await encode();
   } finally {

@@ -17,3 +17,6 @@ test-results/
 
 # Python (scripts/demo-voice.py)
 __pycache__/
+
+# A demo video still being encoded (scripts/record-demo.mjs)
+docs/demo/*.part.mp4
