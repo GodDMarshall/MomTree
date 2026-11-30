@@ -1,6 +1,6 @@
-// Knowledge Centre. The first five articles are migrated from the old site and rewritten for accuracy
-// (for example, the old "IVF over 35" article said ICSI gives "higher success rates", which is not the
-// case when sperm is normal). All articles await clinician review before launch.
+// Knowledge Centre. Patient education in plain language, written for accuracy rather than reassurance
+// (for example, ICSI is never presented as giving "higher success rates": it does not when sperm is
+// normal). Location-neutral on purpose. All articles await clinician review before launch.
 import type { ReviewStatus } from "@/lib/review";
 
 export type CategoryId =
@@ -35,12 +35,9 @@ export type Article = {
   motif: string;
   published: string;
   updated: string;
-  migratedFrom?: string;
   blocks: Block[];
   review: ReviewStatus;
 };
-
-const OLD = "https://momtreeivf.com";
 
 export const articles: Article[] = [
   {
@@ -49,9 +46,8 @@ export const articles: Article[] = [
     excerpt: "Age affects fertility for both partners, especially the number and quality of eggs. Here is what that means for treatment, explained honestly.",
     categories: ["ivf-education", "female-fertility"],
     motif: "ovulation-induction",
-    published: "2025-01-20",
+    published: "2026-11-02",
     updated: "2026-11-02",
-    migratedFrom: `${OLD}/ivf-for-couples-over-35-challenges-and-solutions/`,
     review: "pending",
     blocks: [
       { type: "p", text: "Many people start thinking about a family in their mid-thirties or later. If that is you, it helps to understand how age affects fertility, and what treatment can and cannot change." },
@@ -92,9 +88,8 @@ export const articles: Article[] = [
     excerpt: "Clear answers to common misunderstandings about IVF, from guarantees and bed rest to the health of children born after treatment.",
     categories: ["fertility-myths", "ivf-education"],
     motif: "ivf",
-    published: "2025-01-20",
+    published: "2026-11-02",
     updated: "2026-11-02",
-    migratedFrom: `${OLD}/common-ivf-myths-and-facts-everything-you-need-to-know/`,
     review: "pending",
     blocks: [
       { type: "p", text: "IVF is widely used, yet surrounded by misunderstandings that can add worry to an already emotional time. Here are some of the most common, and what the evidence says." },
@@ -121,12 +116,11 @@ export const articles: Article[] = [
     excerpt: "The questions worth asking any clinic, including ours, before you begin treatment.",
     categories: ["treatment-guidance"],
     motif: "fertility-evaluation",
-    published: "2025-01-18",
+    published: "2026-11-02",
     updated: "2026-11-02",
-    migratedFrom: `${OLD}/how-to-choose-the-best-ivf-specialist-and-fertility-clinic-in-mysuru/`,
     review: "pending",
     blocks: [
-      { type: "p", text: "Choosing where to have fertility treatment is a big decision. These are the questions we would encourage you to ask any clinic, including ours." },
+      { type: "p", text: "Choosing where to have fertility treatment is a big decision. These are the questions we would encourage you to ask any clinic." },
       { type: "h2", text: "Registration and regulation" },
       { type: "p", text: "In India, clinics offering assisted reproduction must be registered under the ART (Regulation) Act, 2021. You can ask to see a clinic's registration." },
       { type: "h2", text: "Honest information about outcomes" },
@@ -155,9 +149,8 @@ export const articles: Article[] = [
     excerpt: "A step-by-step view of the fertility journey, from the first evaluation to deciding whether IVF is the right next step.",
     categories: ["treatment-guidance", "fertility-health"],
     motif: "ultrasound",
-    published: "2025-01-18",
+    published: "2026-11-02",
     updated: "2026-11-02",
-    migratedFrom: `${OLD}/best-time-to-start-ivf-a-step-by-step-fertility-journey/`,
     review: "pending",
     blocks: [
       { type: "p", text: "There is no single right moment to start IVF. For most people the journey begins with understanding what is happening, and IVF is one of several possible next steps." },
@@ -185,9 +178,8 @@ export const articles: Article[] = [
     excerpt: "How to read success figures, what affects your own chances, and what is usually included in the cost of IVF.",
     categories: ["ivf-education"],
     motif: "blastocyst-culture",
-    published: "2024-12-20",
+    published: "2026-11-02",
     updated: "2026-11-02",
-    migratedFrom: `${OLD}/ivf-treatment-a-comprehensive-guide-to-success-rates-and-cost-in-mysore/`,
     review: "pending",
     blocks: [
       { type: "p", text: "Success rates and costs are among the first things people ask about IVF. Both are easy to misunderstand, so here is how to think about them." },
@@ -195,7 +187,7 @@ export const articles: Article[] = [
       { type: "ul", items: ["Age, especially the age of the person providing the eggs", "The cause and duration of infertility", "Egg and sperm quality", "How embryos develop in the laboratory", "The health of the uterus", "General health, including weight and smoking"] },
       { type: "h2", text: "How to read success figures" },
       { type: "p", text: "A meaningful figure says what was counted (ideally live births), out of what (per embryo transfer, or per cycle started), and for which age group. A single headline percentage for all patients says little about your own chances." },
-      { type: "p", text: "That is why this website does not publish a single success rate. Your doctor will discuss realistic expectations based on your own results." },
+      { type: "p", text: "That is why we do not publish a single success rate. Your doctor will discuss realistic expectations based on your own results." },
       { type: "h2", text: "What the cost usually includes" },
       { type: "ul", items: ["Consultations and tests", "Medicines for ovarian stimulation, which vary with dose and protocol", "Monitoring scans and blood tests", "Egg collection, laboratory work and embryo transfer", "ICSI, embryo freezing and storage, if needed"] },
       { type: "p", text: "Because plans differ, so do costs. You will receive a written estimate before treatment begins." },

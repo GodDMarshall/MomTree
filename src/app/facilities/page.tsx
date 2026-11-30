@@ -6,13 +6,21 @@ import { Pending } from "@/components/ui/Pending";
 import { Gallery } from "@/components/home/Gallery";
 import { facilities, gallery } from "@/content/clinic";
 import { roman } from "@/lib/format";
+import { REVIEW_MODE } from "@/lib/review";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Facilities",
-  description:
-    "The Momtree IVF clinic in Vijayanagar, Mysuru: embryology laboratory with ICSI micromanipulation, andrology laboratory, operation theatres, ultrasound and in-house pharmacy.",
+  description: `Facilities at ${site.name}: an embryology laboratory with ICSI micromanipulation, andrology laboratory, operation theatres, ultrasound and in-house pharmacy, under one roof.`,
   alternates: { canonical: "/facilities" },
 };
+
+// Facility images are the clinic's own photographs, or 3D visualisations (public/plates) until those are
+// supplied; the lede describes whichever the page actually shows.
+const photographed = facilities.some((f) => f.photos.some((p) => !p.src.startsWith("/plates/")));
+const lede = photographed
+  ? "Consultation, ultrasound, laboratories, operation theatres and pharmacy under one roof, shown in photographs of our own clinic. Where a photograph is not yet available, we say so rather than show someone else's."
+  : "Consultation, ultrasound, laboratories, operation theatres and pharmacy under one roof. Where a room is illustrated, it is with a 3D visualisation of the work it supports, never a photograph of somewhere else.";
 
 export default function FacilitiesPage() {
   let plateNo = 0;
@@ -25,7 +33,7 @@ export default function FacilitiesPage() {
         ]}
         label="Facilities"
         title="Precision, *in every room.*"
-        lede="Consultation, ultrasound, laboratories, operation theatres and pharmacy under one roof. These are photographs of our own clinic. Where a photograph is not yet available, we say so rather than show someone else's."
+        lede={lede}
       />
 
       <div className="wrap space-y-[clamp(80px,12vh,140px)] pb-24">
@@ -60,27 +68,30 @@ export default function FacilitiesPage() {
                     );
                   })}
                 </div>
-              ) : (
-                <div className="grid aspect-[16/10] place-items-center rounded-[18px] border border-dashed border-leaf/60 bg-paper-2 p-8 text-center">
-                  <p className="max-w-[34ch] text-[14.5px] text-ink-soft">A photograph of this facility will be added once supplied by the clinic.</p>
+              ) : REVIEW_MODE ? (
+                <div className="grid aspect-[16/10] place-items-center rounded-[18px] border border-dashed border-accent/60 bg-paper-2 p-8 text-center">
+                  <Pending>Photograph of this room: to be supplied by the clinic</Pending>
                 </div>
-              )}
+              ) : null}
             </div>
           </section>
         ))}
       </div>
 
-      <section className="section-tight bg-paper-2" aria-labelledby="tour-title">
-        <div className="wrap">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-            <h2 id="tour-title" className="t-h2">
-              A walk <em>through the clinic</em>
-            </h2>
-            <Pending>A video tour can be added here when footage is available</Pending>
+      {/* The clinic's own photographs (content/clinic.ts → clinicPhotos). Hidden while there are none. */}
+      {gallery.length > 0 && (
+        <section className="section-tight bg-paper-2" aria-labelledby="tour-title">
+          <div className="wrap">
+            <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+              <h2 id="tour-title" className="t-h2">
+                A walk <em>through the clinic</em>
+              </h2>
+              <Pending>A video tour can be added here when footage is available</Pending>
+            </div>
+            <Gallery photos={gallery} title="Clinic photographs" />
           </div>
-          <Gallery photos={gallery} title="Clinic photographs" />
-        </div>
-      </section>
+        </section>
+      )}
 
       <CtaBand title="Come and *see for yourself.*" text="You are welcome to ask for a short tour of the clinic at your first consultation." />
     </>
